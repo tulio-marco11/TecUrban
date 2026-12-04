@@ -1,22 +1,19 @@
 import { useCallback, useState } from 'react'
 import { verifyRecord } from '../services/verificationService'
-import type {
-  QueryType,
-  VerificationResult,
-} from '../types/verification'
+import type { RecordType, VerifyResponse } from '../types/verification'
 
 export type VerificationState =
   | { status: 'idle' }
   | { status: 'loading' }
-  | { status: 'success'; result: VerificationResult }
+  | { status: 'success'; result: VerifyResponse }
   | { status: 'error'; message: string; retryable: boolean }
 
 export function useVerification() {
   const [state, setState] = useState<VerificationState>({ status: 'idle' })
   const [lastQuery, setLastQuery] = useState('')
-  const [lastQueryType, setLastQueryType] = useState<QueryType>('domain')
+  const [lastRecordType, setLastRecordType] = useState<RecordType>('domain')
 
-  const verify = useCallback(async (query: string, queryType: QueryType) => {
+  const verify = useCallback(async (query: string, recordType: RecordType) => {
     const normalizedQuery = query.trim()
     if (!normalizedQuery) {
       setState({
@@ -28,11 +25,11 @@ export function useVerification() {
     }
 
     setLastQuery(normalizedQuery)
-    setLastQueryType(queryType)
+    setLastRecordType(recordType)
     setState({ status: 'loading' })
 
     try {
-      const result = await verifyRecord(normalizedQuery, queryType)
+      const result = await verifyRecord(normalizedQuery, recordType)
       setState({ status: 'success', result })
     } catch (error) {
       setState({
@@ -47,8 +44,8 @@ export function useVerification() {
   }, [])
 
   const retry = useCallback(() => {
-    void verify(lastQuery, lastQueryType)
-  }, [lastQuery, lastQueryType, verify])
+    void verify(lastQuery, lastRecordType)
+  }, [lastQuery, lastRecordType, verify])
 
   const reset = useCallback(() => setState({ status: 'idle' }), [])
 

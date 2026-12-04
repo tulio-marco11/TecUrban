@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 export interface DataTableColumn<T extends object> {
-  key: keyof T
+  key: (keyof T & string) | (string & {})
   header: string
   render?: (row: T) => ReactNode
   mono?: boolean
@@ -33,7 +33,9 @@ export function DataTable<T extends object>({
             <tr key={String(row[rowKey])} className="hover:bg-slate-50/70">
               {columns.map((column) => (
                 <td key={String(column.key)} className={`px-4 py-4 text-slate-700 ${column.mono ? 'mono text-xs' : ''}`}>
-                  {column.render ? column.render(row) : String(row[column.key])}
+                  {column.render
+                    ? column.render(row)
+                    : String((row as Record<string, unknown>)[String(column.key)] ?? '—')}
                 </td>
               ))}
             </tr>

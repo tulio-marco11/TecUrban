@@ -1,16 +1,62 @@
 # LINA — Plataforma de Segurança e Confiança para Investidores
 
-Repositório do projeto **LINA**, estruturado para o MVP inicial focado em infraestrutura segura e **LINA Verify** (verificação pública de links, domínios, códigos de comunicados e carteiras assinados digitalmente), além de protocolo de resposta a incidentes (0–30 min) e auditoria.
+Repositório integrado (**Backend + Frontend**) do MVP **LINA**: verificação pública de links, domínios, códigos de comunicados e carteiras assinados digitalmente (**LINA Verify**), painel administrativo autenticado (Argon2id + JWT + RBAC), protocolo de resposta a incidentes (0–30 min) e trilha de auditoria.
 
-## Módulos e Documentação
+## Estrutura do Projeto
 
-- **Backend e Infraestrutura (`backend/`)**: guia de instalação, banco PostgreSQL, migrações Alembic, Docker e testes em [backend/README.md](backend/README.md).
-- **Contrato de Integração da API**: endpoints, RBAC, payloads, códigos de erro e instruções para o time em [docs/BACKEND_CONTRACT.md](docs/BACKEND_CONTRACT.md).
-- **Planejamento e Contexto Inicial**: [LINA_contexto_e_plano_inicial.md](LINA_contexto_e_plano_inicial.md).
+```text
+TecUrban/
+├── backend/                 # Python 3.13 + FastAPI + PostgreSQL + SQLAlchemy + Alembic + Ed25519
+├── frontend/                # React + TypeScript + Vite + Tailwind + Vitest
+├── docs/
+│   ├── BACKEND_CONTRACT.md  # Contrato oficial da API REST
+│   └── FRONTEND_CONTRACT.md # Contrato de integração do frontend
+├── docker-compose.yml       # Orquestração PostgreSQL + Backend + Frontend
+└── LINA_contexto_e_plano_inicial.md
+```
 
-## Escopo desta Fase (MVP)
+## Como executar tudo junto (Backend + Frontend) no Windows / PowerShell
 
-- Backend FastAPI + PostgreSQL (role de privilégio mínimo `lina_app`) + SQLAlchemy + Alembic.
-- **LINA Verify**: cadastro, normalização por tipo, assinatura digital Ed25519, verificação pública (`Oficial` / `Não reconhecido`) e revogação assinada.
-- Autenticação Argon2id + JWT, RBAC no backend, rate limiting, incidentes (0–30 min) e auditoria administrativa.
-- *Fora de escopo nesta fase:* LINA Shield e LINA Security Lab.
+### 1. Banco de dados PostgreSQL
+Garanta que o PostgreSQL esteja rodando em `127.0.0.1:5432` com o banco `lina_db` e o usuário de privilégio mínimo `lina_app` (veja detalhes em [backend/README.md](backend/README.md)).
+
+### 2. Backend (Terminal 1)
+```powershell
+cd backend
+.\venv\Scripts\Activate.ps1
+alembic upgrade head
+python scripts/seed_demo.py
+uvicorn app.main:app --reload
+```
+- API / Saúde: `http://127.0.0.1:8000/health`
+- Swagger UI: `http://127.0.0.1:8000/docs`
+
+### 3. Frontend (Terminal 2)
+```powershell
+cd frontend
+Copy-Item .env.example .env   # se ainda não existir
+npm ci
+npm run dev
+```
+- Aplicação Web: `http://localhost:5173`
+  - **LINA Verify (Público):** `http://localhost:5173/verify`
+  - **Painel Administrativo:** `http://localhost:5173/admin`
+
+### 4. Testes Automatizados
+- **Backend (Pytest contra PostgreSQL real `lina_test_db`):**
+  ```powershell
+  cd backend
+  .\venv\Scripts\pytest.exe -v
+  ```
+- **Frontend (Vitest + TypeScript + Build):**
+  ```powershell
+  cd frontend
+  npm test
+  npm run build
+  ```
+
+### Alternativa com Docker Compose
+Com `backend/.env` preenchido a partir de `backend/.env.example`:
+```powershell
+docker compose up --build
+```

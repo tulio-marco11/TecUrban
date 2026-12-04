@@ -38,5 +38,19 @@ services:
     command: >
       sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
 
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: lina_frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      VITE_API_URL: ${VITE_API_URL:-http://127.0.0.1:8000}
+      VITE_USE_MOCK: "false"
+    ports:
+      - "${FRONTEND_PORT:-5173}:5173"
+
 volumes:
   lina_pgdata:
