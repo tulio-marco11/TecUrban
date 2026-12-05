@@ -1,16 +1,25 @@
-"""Type-specific input validation and canonical normalization for official records."""
+"""Type-specific input validation and canonical normalization for official records.
+
+Security rules:
+- Preserve semantic meaning (e.g., subdomains are preserved, path case is preserved).
+- Reject control chars, backslashes in URLs, embedded credentials, double dots, and
+  unsupported schemes.
+- Support EVM (lowercase canonical), Bech32 (lowercase canonical), and Base58
+  (case-preserved) wallet addresses safely.
+"""
 
 from __future__ import annotations
 
 import re
+import unicodedata
 from urllib.parse import urlsplit, urlunsplit
 
 from app.core.exceptions import ValidationBusinessError
 
 DOMAIN_LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
-MESSAGE_CODE_RE = re.compile(r"^[A-Z0-9][A-Z0-9._:-]{2,127}$")
+MESSAGE_CODE_RE = re.compile(r"^[A-Z0-9][A-Z0-9._:/-]{2,127}$")
 EVM_WALLET_RE = re.compile(r"^0x[a-fA-F0-9]{40}$")
-BECH32_WALLET_RE = re.compile(r"^(?:bc1|tb1)[a-zA-Z0-9]{25,87}$")
+BECH32_WALLET_RE = re.compile(r"^(?:bc1|tb1)[a-z0-9]{25,87}$", re.IGNORECASE)
 BASE58_WALLET_RE = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
 
 
@@ -22,17 +31,20 @@ def _reject_control_chars(value: str) -> None:
 
 
 def normalize_domain(raw_value: str) -> str:
-    """Validate and normalize a domain name (lowercase ASCII/IDNA, no trailing dot)."""
+    """Validate and normalize a domain name (IDNA ASCII lowercase, max 1 trailing FQDN dot)."""
     value = raw_value.strip()
     _reject_control_chars(value)
     if not value or any(ch.isspace() for ch in value):
         raise ValidationBusinessError("Domínio inválido: não deve conter espaços ou ser vazio.")
-    if "://" in value or "/" in value or "@" in value or ":" in value or "?" in value:
+    if any(token in value for token in ("://", "/", "?", "#", "@", ":", "\\")):
         raise ValidationBusinessError(
-            "Domínio inválido: informe apenas o nome de domínio (ex: exemplo.com.br), sem protocolo ou caminho."
+            "Domínio inválido: informe apenas o nome de domínio (ex: exemplo.com.br), sem protocolo, porta ou caminho."
         )
 
-    cleaned = value.rstrip(".").lower()
+    cleaned = value[:-1] if value.endswith(".") else value
+    if not cleaned or cleaned.startswith(".") or ".." in cleaned:
+        raise ValidationBusinessError("Domínio inválido: posicionamento incorreto de pontos.")
+
     try:
         ascii_domain = cleaned.encode("idna").decode("ascii").lower()
     except UnicodeError as exc:
@@ -52,11 +64,13 @@ def normalize_domain(raw_value: str) -> str:
 
 
 def normalize_link(raw_value: str) -> str:
-    """Validate and normalize an HTTP/HTTPS URL safely."""
+    """Validate and normalize an HTTP/HTTPS URL safely without altering path/query meaning."""
     value = raw_value.strip()
     _reject_control_chars(value)
     if not value or any(ch.isspace() for ch in value):
         raise ValidationBusinessError("Link inválido: não deve conter espaços ou ser vazio.")
+    if "\\" in value:
+        raise ValidationBusinessError("Link inválido: barras invertidas não são permitidas.")
     if len(value) > 2048:
         raise ValidationBusinessError("Link excede o limite máximo de 2048 caracteres.")
 
@@ -66,7 +80,7 @@ def normalize_link(raw_value: str) -> str:
         raise ValidationBusinessError(
             "Link inválido: somente os protocolos http e https são permitidos."
         )
-    if parsed.username or parsed.password:
+    if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
         raise ValidationBusinessError(
             "Link inválido: credenciais embutidas na URL não são permitidas."
         )
@@ -78,6 +92,9 @@ def normalize_link(raw_value: str) -> str:
     except ValueError as exc:
         raise ValidationBusinessError("Link inválido: porta inválida.") from exc
 
+    if port is not None and not (1 <= port <= 65535):
+        raise ValidationBusinessError("Link inválido: porta fora do intervalo válido.")
+
     hostname = normalize_domain(parsed.hostname)
     include_port = port is not None and not (
         (scheme == "http" and port == 80) or (scheme == "https" and port == 443)
@@ -85,17 +102,17 @@ def normalize_link(raw_value: str) -> str:
     netloc = f"{hostname}:{port}" if include_port else hostname
 
     path = parsed.path or "/"
-    # Drop fragments (#...) as they are client-side only; preserve query strictly
+    # Drop client-side fragments (#...); preserve path case and query strictly
     return urlunsplit((scheme, netloc, path, parsed.query, ""))
 
 
 def normalize_message_code(raw_value: str) -> str:
     """Validate and normalize an official communication/message code."""
-    value = raw_value.strip().upper()
+    value = unicodedata.normalize("NFC", raw_value.strip()).upper()
     _reject_control_chars(value)
     if not MESSAGE_CODE_RE.match(value):
         raise ValidationBusinessError(
-            "Código de comunicado inválido: use 3 a 128 caracteres alfanuméricos, '.', '_', ':' ou '-'."
+            "Código de comunicado inválido: use 3 a 128 caracteres alfanuméricos, '.', '_', ':', '/' ou '-'."
         )
     return value
 

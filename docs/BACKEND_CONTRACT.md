@@ -368,10 +368,11 @@ JSON determinístico (`sort_keys=True`, `separators=(",", ":")`, UTF-8):
 {"expires_at":null,"id":"<uuid>","normalized_value":"<value>","record_type":"<type>","status":"active","version":1}
 ```
 
+- **Payload Canônico (`lina-record-v1`):** veja a especificação completa com prefixo de domínio `LINA-OFFICIAL-RECORD-V1\n` e separação `SigningKeyProvider` / `VerifierKeyStore` em [CRYPTO_CONTRACT.md](CRYPTO_CONTRACT.md).
 - **Algoritmo padrão:** `Ed25519` (`cryptography`).
 - **Armazenamento da chave privada:** nunca no banco nem no Git; carregada apenas via `SIGNING_PRIVATE_KEY_PEM` ou `SIGNING_PRIVATE_KEY_FILE`.
 - **Rotação de chaves:** chaves públicas antigas podem ser declaradas em `TRUSTED_PUBLIC_KEYS_JSON` (`{"key_id": "PEM"}`) mantendo a verificação de registros históricos.
-- **Extensão:** a branch `seguranca_criptografia` pode substituir ou estender `SignatureService` mantendo os métodos `sign_payload`, `verify_payload` e `get_public_key_pem`, injetados via FastAPI `Depends(get_signature_service)`.
+- **Extensão:** `SignatureService` utiliza `VerifierKeyStore` e `SigningKeyProvider` (`backend/app/core/keys.py`), mantendo o ponto de extensão `SecretManagerSigningProvider` para KMS/Vault.
 
 ---
 

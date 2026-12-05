@@ -93,9 +93,12 @@ def create_official_record(
         record_id=record_id,
         record_type=payload.record_type,
         normalized_value=normalized,
+        description=payload.description,
         status="active",
         version=1,
+        created_at=now,
         expires_at=payload.expires_at,
+        public_key_id=signature_service.active_public_key_id,
     )
     sig_result = signature_service.sign_payload(canonical)
 
@@ -237,9 +240,12 @@ def revoke_official_record(
         record_id=record.id,
         record_type=record.record_type,
         normalized_value=record.normalized_value,
+        description=record.description,
         status=record.status,
         version=record.version,
+        created_at=record.created_at,
         expires_at=record.expires_at,
+        public_key_id=signature_service.active_public_key_id,
     )
     record.canonical_payload = canonical
     sig_result = signature_service.sign_payload(canonical)
@@ -380,14 +386,18 @@ def verify_official_record(
                 ),
             )
 
-    # Recompute canonical payload from live database fields to detect tampering
+    # Recompute canonical payload from live database fields (including description,
+    # created_at, expires_at, and public_key_id) to detect any direct DB tampering.
     expected_canonical = build_canonical_payload(
         record_id=record.id,
         record_type=record.record_type,
         normalized_value=record.normalized_value,
+        description=record.description,
         status=record.status,
         version=record.version,
+        created_at=record.created_at,
         expires_at=record.expires_at,
+        public_key_id=latest_sig.public_key_id if latest_sig is not None else "",
     )
     payload_intact = expected_canonical == record.canonical_payload
 
